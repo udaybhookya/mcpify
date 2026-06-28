@@ -1,0 +1,9 @@
+services:
+  api2mcp:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file: .env
+    volumes:
+      - ./generated:/srv/generated
+    restart: unless-stopped

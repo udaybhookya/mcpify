@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>API2MCP — turn any API into an MCP server</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --paper:#FAFAF7; --surface:#FFFFFF; --ink:#1B2430; --ink-soft:#5A6675;
+    --line:#E3E6E0; --accent:#0B7A66; --accent-soft:#E2F0EC; --warn:#9A6B15;
+    --warn-soft:#F6EEDB; --err:#A33A2E; --err-soft:#F7E6E3; --radius:10px;
+    --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+    --body:'Inter',system-ui,sans-serif; --display:'Space Grotesk',var(--body);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto} *{animation:none!important;transition:none!important}}
+  body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55}
+  a{color:var(--accent)}
+  header{display:flex;align-items:baseline;gap:14px;padding:26px 32px 0;max-width:1180px;margin:0 auto}
+  .wordmark{font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:-.02em}
+  .wordmark .arrow{color:var(--accent)}
+  .tagline{color:var(--ink-soft);font-size:13.5px}
+  main{max-width:1180px;margin:0 auto;padding:22px 32px 70px;display:grid;grid-template-columns:400px 1fr;gap:24px;align-items:start}
+  @media (max-width:920px){main{grid-template-columns:1fr}}
+
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+  .card h2{font-family:var(--display);font-size:15px;font-weight:700;letter-spacing:.01em;margin-bottom:14px}
+  label{display:block;font-size:12.5px;font-weight:600;color:var(--ink-soft);margin:14px 0 5px;text-transform:uppercase;letter-spacing:.06em}
+  input[type=text],input[type=number],textarea,select{
+    width:100%;border:1px solid var(--line);border-radius:7px;padding:9px 11px;
+    font-family:var(--mono);font-size:13px;color:var(--ink);background:var(--paper);
+  }
+  textarea{min-height:130px;resize:vertical}
+  input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+  .hint{font-size:12.5px;color:var(--ink-soft);margin-top:5px}
+  .or{display:flex;align-items:center;gap:10px;color:var(--ink-soft);font-size:12px;margin:16px 0 2px}
+  .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  button.primary{
+    margin-top:20px;width:100%;padding:12px;border:none;border-radius:7px;cursor:pointer;
+    background:var(--accent);color:#fff;font-family:var(--display);font-weight:700;font-size:15px;
+    transition:filter .15s ease;
+  }
+  button.primary:hover{filter:brightness(1.08)}
+  button.primary:disabled{background:var(--ink-soft);cursor:wait}
+  button.primary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+
+  /* Pipeline rail — mirrors the actual LangGraph stages */
+  .rail{display:flex;gap:0;margin-bottom:18px}
+  .stage{flex:1;text-align:center;position:relative;padding-top:18px}
+  .stage::before{content:"";position:absolute;top:6px;left:50%;width:100%;height:2px;background:var(--line)}
+  .stage:last-child::before{display:none}
+  .dot{position:absolute;top:0;left:50%;transform:translateX(-50%);width:13px;height:13px;border-radius:50%;
+       background:var(--paper);border:2px solid var(--line);z-index:1;transition:all .25s ease}
+  .stage .name{font-family:var(--mono);font-size:11px;color:var(--ink-soft);letter-spacing:.04em}
+  .stage.running .dot{border-color:var(--accent);background:var(--accent-soft);animation:pulse 1.1s ease-in-out infinite}
+  .stage.done .dot{border-color:var(--accent);background:var(--accent)}
+  .stage.done .name,.stage.running .name{color:var(--ink)}
+  .stage.failed .dot{border-color:var(--err);background:var(--err)}
+  @keyframes pulse{50%{transform:translateX(-50%) scale(1.45)}}
+
+  .placeholder{color:var(--ink-soft);font-size:14px;padding:36px 10px;text-align:center;border:1px dashed var(--line);border-radius:var(--radius)}
+  .badge{display:inline-block;font-family:var(--mono);font-size:11.5px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--ink-soft);margin-right:6px}
+  .badge.ok{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+  .badge.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+  .badge.err{background:var(--err-soft);color:var(--err);border-color:transparent}
+
+  .result-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;margin-bottom:14px}
+  .result-head h3{font-family:var(--display);font-size:18px}
+  .dl{display:inline-block;background:var(--ink);color:#fff;text-decoration:none;font-family:var(--display);font-weight:700;
+      font-size:13.5px;padding:9px 16px;border-radius:7px}
+  .dl:hover{background:#000}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{font-family:var(--mono);font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft);
+     text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+  td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  td.mono{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+  tr.dropped td{opacity:.45}
+  .method{font-family:var(--mono);font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;background:var(--accent-soft);color:var(--accent)}
+  .method.POST{background:#E7ECFB;color:#3B5BCC}.method.DELETE{background:var(--err-soft);color:var(--err)}
+  .method.PUT,.method.PATCH{background:var(--warn-soft);color:var(--warn)}
+
+  .tabs{display:flex;gap:4px;margin:20px 0 0;border-bottom:1px solid var(--line)}
+  .tab{font-family:var(--mono);font-size:12.5px;padding:7px 13px;cursor:pointer;border:none;background:none;color:var(--ink-soft);
+       border-bottom:2px solid transparent}
+  .tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--accent);font-weight:500}
+  pre{background:#101820;color:#D8E2DC;border-radius:0 0 var(--radius) var(--radius);padding:18px;overflow:auto;
+      font-family:var(--mono);font-size:12.5px;line-height:1.6;max-height:480px}
+  .warnbox{background:var(--warn-soft);border-radius:7px;padding:10px 14px;font-size:13px;color:var(--warn);margin-bottom:12px}
+  .errbox{background:var(--err-soft);border-radius:7px;padding:10px 14px;font-size:13px;color:var(--err);margin-bottom:12px;font-family:var(--mono)}
+</style>
+</head>
+<body>
+<header>
+  <div class="wordmark">API<span class="arrow">→</span>MCP</div>
+  <div class="tagline">Point it at any API. Get a ready-to-run MCP server.</div>
+</header>
+
+<main>
+  <!-- ── Input ─────────────────────────────────────────── -->
+  <section class="card" aria-labelledby="input-h">
+    <h2 id="input-h">1 · Describe the API</h2>
+
+    <label for="specUrl">OpenAPI / Swagger spec URL</label>
+    <input type="text" id="specUrl" placeholder="https://petstore3.swagger.io/api/v3/openapi.json" />
+
+    <div class="or">or paste</div>
+    <label for="specText">Spec JSON / YAML — or plain-text API docs</label>
+    <textarea id="specText" placeholder="Unstructured docs work too: the agent extracts endpoints, methods and params itself."></textarea>
+
+    <div class="row2">
+      <div>
+        <label for="serverName">Server name</label>
+        <input type="text" id="serverName" placeholder="auto from spec title" />
+      </div>
+      <div>
+        <label for="maxTools">Max tools</label>
+        <input type="number" id="maxTools" value="40" min="1" max="200" />
+      </div>
+    </div>
+
+    <div class="row2">
+      <div>
+        <label for="transport">Default transport</label>
+        <select id="transport">
+          <option value="stdio">stdio — Claude Desktop / local</option>
+          <option value="http">http — remote hosting</option>
+        </select>
+      </div>
+      <div>
+        <label for="baseUrl">Base URL override</label>
+        <input type="text" id="baseUrl" placeholder="optional" />
+      </div>
+    </div>
+
+    <button class="primary" id="go">Generate MCP server</button>
+    <p class="hint">Your API token is never needed here — generated servers read it from <code>API_AUTH_TOKEN</code> at run time.</p>
+  </section>
+
+  <!-- ── Output ────────────────────────────────────────── -->
+  <section class="card" aria-labelledby="out-h" aria-live="polite">
+    <h2 id="out-h">2 · Pipeline &amp; result</h2>
+
+    <div class="rail" id="rail">
+      <div class="stage" data-s="ingest"><span class="dot"></span><div class="name">ingest</div></div>
+      <div class="stage" data-s="parse"><span class="dot"></span><div class="name">parse</div></div>
+      <div class="stage" data-s="curate"><span class="dot"></span><div class="name">curate</div></div>
+      <div class="stage" data-s="generate"><span class="dot"></span><div class="name">generate</div></div>
+      <div class="stage" data-s="validate"><span class="dot"></span><div class="name">validate</div></div>
+    </div>
+
+    <div id="out">
+      <div class="placeholder">The five stages above are the agent's actual LangGraph nodes.<br/>Run a spec to watch them light up.</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const stages = ["ingest","parse","curate","generate","validate"];
+let railTimer = null;
+
+function setStage(name, cls){
+  document.querySelectorAll(".stage").forEach(el=>{
+    if(el.dataset.s===name){ el.className = "stage "+cls; }
+  });
+}
+function resetRail(){ document.querySelectorAll(".stage").forEach(el=>el.className="stage"); }
+
+function animateRail(){
+  // Optimistic progress while the synchronous run executes; reconciled on response.
+  resetRail();
+  let i = 0;
+  setStage(stages[0],"running");
+  railTimer = setInterval(()=>{
+    if(i < stages.length-1){
+      setStage(stages[i],"done"); i++; setStage(stages[i],"running");
+    }
+  }, 2600);
+}
+function finishRail(ok){
+  clearInterval(railTimer);
+  stages.forEach((s,idx)=> setStage(s, ok || idx<stages.length-1 ? "done" : "failed"));
+  if(!ok) setStage("validate","failed");
+}
+function failRailAt(stage){
+  clearInterval(railTimer);
+  let hit=false;
+  stages.forEach(s=>{ if(s===stage)hit=true; setStage(s, hit ? (s===stage?"failed":"") : "done"); });
+}
+
+function esc(s){ return (s??"").replace(/[&<>"']/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+async function generate(){
+  const btn = $("go");
+  btn.disabled = true; btn.textContent = "Generating…";
+  $("out").innerHTML = '<div class="placeholder">Working — parsing, curating tools, rendering and validating the server…</div>';
+  animateRail();
+
+  const body = {
+    spec_url: $("specUrl").value.trim() || null,
+    spec_text: $("specText").value.trim() || null,
+    server_name: $("serverName").value.trim() || null,
+    base_url_override: $("baseUrl").value.trim() || null,
+    transport: $("transport").value,
+    max_tools: parseInt($("maxTools").value || "40", 10),
+  };
+
+  try{
+    const resp = await fetch("/api/generate", {
+      method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)
+    });
+    if(!resp.ok){
+      const err = await resp.json().catch(()=>({detail: resp.statusText}));
+      failRailAt(resp.status===400 ? "parse" : "ingest");
+      $("out").innerHTML = `<div class="errbox">${esc(err.detail || "Generation failed.")}</div>`;
+      return;
+    }
+    const r = await resp.json();
+    finishRail(r.validation_passed);
+    renderResult(r);
+  }catch(e){
+    failRailAt("ingest");
+    $("out").innerHTML = `<div class="errbox">Network error: ${esc(String(e))}</div>`;
+  }finally{
+    btn.disabled = false; btn.textContent = "Generate MCP server";
+  }
+}
+
+function renderResult(r){
+  const kept = r.tools.filter(t=>t.include);
+  const warn = r.warnings.map(w=>`<div class="warnbox">${esc(w)}</div>`).join("");
+  const vbadge = r.validation_passed
+    ? '<span class="badge ok">validated ✓</span>'
+    : '<span class="badge err">validation failed</span>';
+
+  const rows = r.tools.map(t=>`
+    <tr class="${t.include?"":"dropped"}">
+      <td class="mono">${esc(t.tool_name)}</td>
+      <td class="mono"><span class="method ${t.endpoint.method}">${t.endpoint.method}</span> ${esc(t.endpoint.path)}</td>
+      <td>${esc(t.description)}${t.include?"":` <em>— dropped: ${esc(t.curation_note||"over tool limit")}</em>`}</td>
+    </tr>`).join("");
+
+  const fileNames = Object.keys(r.files);
+  const tabs = fileNames.map((f,i)=>
+    `<button class="tab" role="tab" aria-selected="${i===0}" data-f="${esc(f)}">${esc(f)}</button>`).join("");
+
+  $("out").innerHTML = `
+    ${warn}
+    <div class="result-head">
+      <h3>${esc(r.server_name)}</h3>
+      <div>
+        ${vbadge}
+        <span class="badge">${kept.length} tools</span>
+        <span class="badge">auth: ${esc(r.api.auth_type)}</span>
+        <span class="badge">${esc(r.api.source)}</span>
+        <a class="dl" href="/api/runs/${esc(r.run_id)}/zip">Download bundle (.zip)</a>
+      </div>
+    </div>
+    ${r.validation_passed ? "" : `<div class="errbox">${esc(r.validation_log)}</div>`}
+    <table>
+      <thead><tr><th>Tool</th><th>Endpoint</th><th>Description (what the agent sees)</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="tabs" role="tablist">${tabs}</div>
+    <pre id="codeView" tabindex="0"></pre>`;
+
+  const view = $("codeView");
+  const show = (f)=>{ view.textContent = r.files[f]; };
+  document.querySelectorAll(".tab").forEach(tb=>{
+    tb.addEventListener("click", ()=>{
+      document.querySelectorAll(".tab").forEach(x=>x.setAttribute("aria-selected","false"));
+      tb.setAttribute("aria-selected","true");
+      show(tb.dataset.f);
+    });
+  });
+  show(fileNames[0]);
+}
+
+$("go").addEventListener("click", generate);
+</script>
+</body>
+</html>
